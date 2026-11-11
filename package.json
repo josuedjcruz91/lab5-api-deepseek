@@ -1,0 +1,29 @@
+{
+  "name": "lab5-api-deepseek",
+  "version": "1.0.0",
+  "description": "Laboratorio #5: API REST de notas e IA con Express, Swagger y DeepSeek.",
+  "main": "src/index.js",
+  "scripts": {
+    "test": "node --test",
+    "start": "node src/index.js",
+    "dev": "nodemon src/index.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "openai": "^7.55.0",
+    "swagger-jsdoc": "6.2.8",
+    "swagger-ui-express": "^5.0.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "nodemon": "3.1.11"
+  }
+}

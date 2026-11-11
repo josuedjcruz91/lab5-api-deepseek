@@ -1,0 +1,14 @@
+node_modules/
+.env
+.env.*
+!.env.example
+
+# Archivos temporales, registros y configuración local.
+*.log
+*.tmp
+*.swp
+*~
+.DS_Store
+.idea/
+.vscode/
+coverage/
