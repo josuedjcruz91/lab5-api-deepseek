@@ -1,0 +1,54 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Nota {
+  id        Int    @id @default(autoincrement())
+  titulo    String
+  contenido String
+}
+
+model Conversacion {
+  id         String    @id @default(uuid())
+  sesion     String
+  titulo     String    @default("Nueva conversación")
+  creada     DateTime  @default(now())
+  actualizada DateTime @updatedAt
+  mensajes   Mensaje[]
+
+  @@index([sesion, actualizada])
+}
+
+model Mensaje {
+  id             Int          @id @default(autoincrement())
+  conversacionId String
+  conversacion   Conversacion @relation(fields: [conversacionId], references: [id], onDelete: Cascade)
+  role           String
+  content        String
+  creado         DateTime     @default(now())
+
+  @@index([conversacionId, id])
+}
+
+model UsoIA {
+  id          String   @id @default(uuid())
+  sesion      String
+  creado      DateTime @default(now())
+  modelo      String
+  operacion   String
+  estado      String
+  entrada     Int?
+  salida      Int?
+  cache       Int?
+  costoUSD    Float?
+  tarifaEntrada Float
+  tarifaSalida  Float
+  tarifaCache   Float
+
+  @@index([sesion, creado])
+}

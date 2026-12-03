@@ -4,9 +4,14 @@
   "description": "Laboratorio #5: API REST de notas e IA con Express, Swagger y DeepSeek.",
   "main": "src/index.js",
   "scripts": {
-    "test": "node --test",
+    "test": "node --require ./test/setup.cjs --test test/*.test.js",
     "start": "node src/index.js",
-    "dev": "nodemon src/index.js"
+    "dev": "node src/index.js",
+    "db:generate": "prisma generate",
+    "db:deploy": "node scripts/database.js",
+    "predev": "npm run db:deploy",
+    "prestart": "npm run db:deploy",
+    "postinstall": "prisma generate"
   },
   "keywords": [],
   "author": "",
@@ -16,14 +21,20 @@
     "node": ">=20"
   },
   "dependencies": {
+    "@prisma/client": "^6.19.3",
     "dotenv": "^18.0.10",
     "express": "^5.3.0",
+    "express-rate-limit": "^8.7.4",
     "openai": "^7.55.0",
     "swagger-jsdoc": "6.2.8",
     "swagger-ui-express": "^5.0.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "nodemon": "3.1.11"
+    "prisma": "^6.19.3",
+    "supertest": "^7.3.2"
+  },
+  "overrides": {
+    "deepmerge-ts": "^8.0.0"
   }
 }

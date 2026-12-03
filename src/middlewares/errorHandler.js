@@ -1,8 +1,16 @@
 const { AppError } = require('../utils/errors');
+const OpenAI = require('openai');
 
 function errorHandler(error, req, res, next) {
   if (res.headersSent) {
     return next(error);
+  }
+
+  if (error instanceof OpenAI.APIError) {
+    const statusCode = error.status === 429 ? 429 : error.status === 503 ? 503 : 502;
+    const estado = Number.isInteger(error.status) ? error.status : 'sin_estado';
+    console.warn(`[DeepSeek] solicitud fallida (HTTP ${estado}).`);
+    return res.status(statusCode).json({ error: 'IA_NO_DISPONIBLE' });
   }
 
   if (error instanceof AppError) {

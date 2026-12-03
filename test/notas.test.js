@@ -6,6 +6,7 @@ const app = require('../src/app');
 const swaggerSpec = require('../src/config/swagger');
 const errorHandler = require('../src/middlewares/errorHandler');
 const { AppError } = require('../src/utils/errors');
+const deepseek = require('../src/services/deepseek.service');
 
 async function iniciarServidor(aplicacion, t) {
   const server = aplicacion.listen(0, '127.0.0.1');
@@ -17,8 +18,11 @@ async function iniciarServidor(aplicacion, t) {
   return `http://127.0.0.1:${server.address().port}`;
 }
 
-test('CRUD de notas: pruebas HTTP reales con servidor y memoria aislados', async (t) => {
+test('CRUD de notas: pruebas HTTP reales con servidor y SQLite aislados', async (t) => {
   const base = await iniciarServidor(app, t);
+  const proveedor = t.mock.method(deepseek, 'preguntar', async () => {
+    throw new Error('El CRUD no debe llamar a DeepSeek.');
+  });
   const originalFetch = globalThis.fetch;
   let intentosExternos = 0;
   // Estas pruebas solo pueden enviar HTTP al equipo local.
@@ -126,7 +130,7 @@ test('CRUD de notas: pruebas HTTP reales con servidor y memoria aislados', async
       assert.ok((await res.text()).length > 0);
     }
   });
-  await t.test('14 Swagger contiene exactamente las cuatro operaciones y schemas reutilizables', async () => {
+  await t.test('14 Swagger conserva el CRUD y documenta las operaciones adicionales', async () => {
     const res = await fetch(`${base}/api-docs/swagger-ui-init.js`);
     assert.equal(res.status, 200);
     const script = await res.text();
@@ -134,11 +138,18 @@ test('CRUD de notas: pruebas HTTP reales con servidor y memoria aislados', async
     for (const ruta of ['/api/notas', '/api/notas/{id}']) {
       assert.ok(script.includes(`"${ruta}"`));
     }
-    assert.deepEqual(Object.keys(swaggerSpec.paths).sort(), ['/api/notas', '/api/notas/{id}']);
+    assert.deepEqual(Object.keys(swaggerSpec.paths).sort(), [
+      '/api/ia/conversaciones', '/api/ia/conversaciones/{id}',
+      '/api/ia/conversaciones/{id}/mensajes/stream', '/api/ia/preguntar',
+      '/api/ia/preguntar/stream', '/api/ia/uso', '/api/notas', '/api/notas/{id}', '/api/notas/{id}/resumen',
+    ]);
     assert.deepEqual(Object.keys(swaggerSpec.paths['/api/notas']).sort(), ['get', 'post']);
     assert.deepEqual(Object.keys(swaggerSpec.paths['/api/notas/{id}']).sort(), ['delete', 'get']);
-    assert.deepEqual(Object.keys(swaggerSpec.components.schemas).sort(), ['CrearNota', 'Error', 'Nota']);
-    for (const [ruta, operaciones] of Object.entries(swaggerSpec.paths)) {
+    for (const nombre of ['CrearNota', 'Error', 'Nota']) {
+      assert.ok(swaggerSpec.components.schemas[nombre]);
+    }
+    for (const ruta of ['/api/notas', '/api/notas/{id}']) {
+      const operaciones = swaggerSpec.paths[ruta];
       for (const [metodo, operacion] of Object.entries(operaciones)) {
         assert.deepEqual(operacion.tags, ['Notas']);
         const esperados = metodo === 'post' ? ['201', '400', '500']
@@ -150,7 +161,7 @@ test('CRUD de notas: pruebas HTTP reales con servidor y memoria aislados', async
     assert.equal(swaggerSpec.paths['/api/notas/{id}'].delete.responses['204'].content, undefined);
   });
   await t.test('15 DeepSeek sin utilizar y sin llamadas externas', () => {
-    assert.equal(require.cache[require.resolve('../src/services/deepseek.service')], undefined);
+    assert.equal(proveedor.mock.callCount(), 0);
     assert.equal(intentosExternos, 0);
   });
   await t.test('Validación completa: faltantes, tipos, espacios, límites e ID del cliente', async () => {
@@ -221,16 +232,12 @@ test('CRUD de notas: pruebas HTTP reales con servidor y memoria aislados', async
     assert.equal(res.status, 400);
     assert.deepEqual(await res.json(), { error: 'El cuerpo debe contener JSON válido.' });
   });
-  await t.test('.env no se sirve e IA y resumen permanecen sin implementar', async () => {
-    for (const [metodo, ruta] of [
-      ['GET', '/.env'], ['POST', '/api/ia/preguntar'], ['POST', `/api/notas/${primera.id}/resumen`],
-    ]) {
-      const res = await solicitar(metodo, ruta);
-      assert.equal(res.status, 404);
-      assert.deepEqual(await res.json(), { error: 'Ruta no encontrada.' });
-    }
+  await t.test('.env no se sirve y el CRUD no utiliza IA', async () => {
+    const res = await solicitar('GET', '/.env');
+    assert.equal(res.status, 404);
+    assert.deepEqual(await res.json(), { error: 'Ruta no encontrada.' });
     assert.equal(intentosExternos, 0);
-    assert.equal(require.cache[require.resolve('../src/services/deepseek.service')], undefined);
+    assert.equal(proveedor.mock.callCount(), 0);
   });
   await t.test('Express 5 propaga errores de rutas async al middleware centralizado', async () => {
     const aislada = express();

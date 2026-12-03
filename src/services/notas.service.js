@@ -1,15 +1,13 @@
 const { AppError } = require('../utils/errors');
+const prisma = require('../config/database');
 
-// Al reiniciar el proceso se pierden las notas y se reinicia la secuencia de IDs.
-let notas = [];
-let nextId = 1;
-
-function listar() {
-  return notas;
+async function listar() {
+  return prisma.nota.findMany({ orderBy: { id: 'asc' } });
 }
 
-function buscar(id) {
-  const nota = notas.find((nota) => nota.id === id);
+async function buscar(id) {
+  if (id > 2147483647) throw new AppError(404, 'Nota no encontrada');
+  const nota = await prisma.nota.findUnique({ where: { id } });
 
   if (!nota) {
     throw new AppError(404, 'Nota no encontrada');
@@ -18,15 +16,14 @@ function buscar(id) {
   return nota;
 }
 
-function crear({ titulo, contenido }) {
-  const nota = { id: nextId++, titulo, contenido };
-  notas.push(nota);
-  return nota;
+async function crear({ titulo, contenido }) {
+  return prisma.nota.create({ data: { titulo, contenido } });
 }
 
-function eliminar(id) {
-  buscar(id);
-  notas = notas.filter((nota) => nota.id !== id);
+async function eliminar(id) {
+  if (id > 2147483647) throw new AppError(404, 'Nota no encontrada');
+  const resultado = await prisma.nota.deleteMany({ where: { id } });
+  if (!resultado.count) throw new AppError(404, 'Nota no encontrada');
 }
 
 module.exports = { listar, buscar, crear, eliminar };

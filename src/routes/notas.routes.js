@@ -1,8 +1,10 @@
 const { Router } = require('express');
 const { z } = require('zod');
 const notas = require('../services/notas.service');
+const deepseek = require('../services/deepseek.service');
 const validar = require('../middlewares/validar');
 const { AppError } = require('../utils/errors');
+const limitarIA = require('../middlewares/limitarIA');
 
 const router = Router();
 
@@ -16,6 +18,9 @@ const notaSchema = z.object({
     .min(1, 'El contenido es obligatorio.')
     .max(5000, 'El contenido debe tener como máximo 5000 caracteres.'),
 }).strict();
+
+// El resumen usa únicamente la nota existente, nunca datos o claves del cliente.
+const resumenSchema = z.object({}).strict().optional();
 
 function validarId(req, res, next) {
   const id = Number(req.params.id);
@@ -32,7 +37,7 @@ function validarId(req, res, next) {
  * @openapi
  * tags:
  *   - name: Notas
- *     description: Notas almacenadas temporalmente en memoria.
+ *     description: Notas persistidas en SQLite mediante Prisma.
  * components:
  *   schemas:
  *     Nota:
@@ -166,8 +171,8 @@ function validarId(req, res, next) {
  *       '500':
  *         $ref: '#/components/responses/ErrorInterno'
  */
-router.get('/', (req, res) => {
-  res.status(200).json(notas.listar());
+router.get('/', async (req, res) => {
+  res.status(200).json(await notas.listar());
 });
 
 /**
@@ -192,8 +197,8 @@ router.get('/', (req, res) => {
  *       '500':
  *         $ref: '#/components/responses/ErrorInterno'
  */
-router.get('/:id', validarId, (req, res) => {
-  res.status(200).json(notas.buscar(req.params.id));
+router.get('/:id', validarId, async (req, res) => {
+  res.status(200).json(await notas.buscar(req.params.id));
 });
 
 /**
@@ -220,8 +225,8 @@ router.get('/:id', validarId, (req, res) => {
  *       '500':
  *         $ref: '#/components/responses/ErrorInterno'
  */
-router.post('/', validar(notaSchema), (req, res) => {
-  res.status(201).json(notas.crear(req.body));
+router.post('/', validar(notaSchema), async (req, res) => {
+  res.status(201).json(await notas.crear(req.body));
 });
 
 /**
@@ -242,9 +247,48 @@ router.post('/', validar(notaSchema), (req, res) => {
  *       '500':
  *         $ref: '#/components/responses/ErrorInterno'
  */
-router.delete('/:id', validarId, (req, res) => {
-  notas.eliminar(req.params.id);
+router.delete('/:id', validarId, async (req, res) => {
+  await notas.eliminar(req.params.id);
   res.status(204).end();
+});
+
+/**
+ * @openapi
+ * /api/notas/{id}/resumen:
+ *   post:
+ *     tags: [Notas]
+ *     summary: Resumir una nota en tres viñetas breves en español
+ *     description: Solicita tres viñetas sin inventar información del texto. No modifica la nota ni almacena el resumen.
+ *     parameters:
+ *       - $ref: '#/components/parameters/NotaId'
+ *     responses:
+ *       '200':
+ *         description: Resumen generado; esta operación puede consumir créditos.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/ResumenNota'
+ *       '400':
+ *         $ref: '#/components/responses/SolicitudInvalida'
+ *       '404':
+ *         $ref: '#/components/responses/NotaNoEncontrada'
+ *       '429':
+ *         $ref: '#/components/responses/IAError'
+ *       '502':
+ *         $ref: '#/components/responses/IAError'
+ *       '503':
+ *         $ref: '#/components/responses/IAError'
+ *       '500':
+ *         $ref: '#/components/responses/ErrorInterno'
+ */
+router.post('/:id/resumen', validarId, validar(resumenSchema), limitarIA, async (req, res) => {
+  const nota = await notas.buscar(req.params.id);
+  require('../config/contexto').getStore().operacion = 'resumen';
+  const { respuesta } = await deepseek.preguntar(
+    nota.contenido,
+    'Resume el texto proporcionado en exactamente tres viñetas breves, en español. No agregues introducciones ni conclusiones. No inventes información que no aparezca en el texto original.',
+  );
+  res.status(200).json({ notaId: nota.id, resumen: respuesta });
 });
 
 module.exports = router;

@@ -12,3 +12,12 @@ node_modules/
 .idea/
 .vscode/
 coverage/
+
+# Bases SQLite locales, clientes generados y datos aislados de pruebas.
+*.db
+*.db-*
+*.sqlite*
+.test-data/
+dist/
+artifacts/
+cookies.txt
